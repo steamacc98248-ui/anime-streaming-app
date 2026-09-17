@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Anime Streaming Hub</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', Tahoma, sans-serif; background-color: #0f0f11; color: #fff; padding-bottom: 50px; }
+    header { background-color: #1a1a1e; padding: 15px 30px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #2a2a30; }
+    header h1 { font-size: 1.4rem; color: #ff4757; }
+    .search-box { padding: 8px 15px; border-radius: 20px; border: 1px solid #333; background: #25252b; color: #fff; width: 250px; }
+    .container { max-width: 1100px; margin: 30px auto; padding: 0 20px; }
+    
+    .video-section { background: #18181c; padding: 20px; border-radius: 12px; margin-bottom: 30px; }
+    video { width: 100%; border-radius: 8px; max-height: 500px; background: #000; }
+    
+    .controls-row { display: flex; gap: 15px; margin-top: 15px; flex-wrap: wrap; }
+    select { padding: 10px; border-radius: 6px; background: #25252b; color: #fff; border: 1px solid #444; cursor: pointer; flex: 1; min-width: 150px; }
+    
+    .anime-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 20px; margin-top: 20px; }
+    .anime-card { background: #1a1a1e; padding: 15px; border-radius: 8px; text-align: center; cursor: pointer; border: 1px solid #2a2a30; transition: 0.2s; }
+    .anime-card:hover { transform: translateY(-3px); border-color: #ff4757; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>AnimeStream 🌸</h1>
+    <input type="text" id="searchInput" class="search-box" placeholder="Search anime series..." oninput="filterAnime()">
+  </header>
+
+  <div class="container">
+    
+    <!-- Player Section -->
+    <div class="video-section">
+      <video id="player" controls autoplay preload="metadata"></video>
+      <div style="margin-top: 15px;">
+        <h2 id="nowPlaying">Select an Anime below</h2>
+        <div class="controls-row">
+          <select id="seasonSelect" onchange="onSeasonChange()"><option>Select Season</option></select>
+          <select id="episodeSelect" onchange="onEpisodeChange()"><option>Select Episode</option></select>
+        </div>
+      </div>
+    </div>
+
+    <!-- Catalog / Search Grid -->
+    <h3 style="margin-bottom: 15px;">Series Catalog</h3>
+    <div class="anime-grid" id="animeGrid"></div>
+
+  </div>
+
+  <script>
+    let fullCatalog = [];
+    let selectedShow = null;
+
+    async function loadCatalog() {
+      const res = await fetch('/api/catalog');
+      fullCatalog = await res.json();
+      renderGrid(fullCatalog);
+    }
+
+    function renderGrid(data) {
+      const grid = document.getElementById('animeGrid');
+      grid.innerHTML = '';
+      data.forEach(show => {
+        const card = document.createElement('div');
+        card.className = 'anime-card';
+        card.innerText = show.title;
+        card.onclick = () => selectAnime(show);
+        grid.appendChild(card);
+      });
+    }
+
+    function filterAnime() {
+      const query = document.getElementById('searchInput').value.toLowerCase();
+      const filtered = fullCatalog.filter(s => s.title.toLowerCase().includes(query));
+      renderGrid(filtered);
+    }
+
+    function selectAnime(show) {
+      selectedShow = show;
+      document.getElementById('nowPlaying').innerText = show.title;
+      
+      const seasonSel = document.getElementById('seasonSelect');
+      seasonSel.innerHTML = '';
+      show.seasons.forEach((s, idx) => {
+        const opt = document.createElement('option');
+        opt.value = idx;
+        opt.innerText = s.season;
+        seasonSel.appendChild(opt);
+      });
+
+      onSeasonChange();
+    }
+
+    function onSeasonChange() {
+      if (!selectedShow) return;
+      const seasonIdx = document.getElementById('seasonSelect').value;
+      const seasonData = selectedShow.seasons[seasonIdx];
+      
+      const epSel = document.getElementById('episodeSelect');
+      epSel.innerHTML = '';
+      if (seasonData) {
+        seasonData.episodes.forEach(ep => {
+          const opt = document.createElement('option');
+          opt.value = ep;
+          opt.innerText = ep;
+          epSel.appendChild(opt);
+        });
+        onEpisodeChange();
+      }
+    }
+
+    function onEpisodeChange() {
+      if (!selectedShow) return;
+      const seasonIdx = document.getElementById('seasonSelect').value;
+      const seasonName = selectedShow.seasons[seasonIdx].season;
+      const epName = document.getElementById('episodeSelect').value;
+
+      const streamUrl = `/stream?file=${encodeURIComponent(selectedShow.title + '/' + seasonName + '/' + epName)}`;
+      const player = document.getElementById('player');
+      player.src = streamUrl;
+      player.play();
+    }
+
+    loadCatalog();
+  </script>
+</body>
+</html>

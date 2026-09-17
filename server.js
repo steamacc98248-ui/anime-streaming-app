@@ -1,11 +1,13 @@
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
+
 const app = express();
+const PORT = process.env.PORT || 3000;
 
 app.use(express.static('public'));
 
-// API Endpoint: Get catalog of all Anime, Seasons, and Episodes
+// Dynamic catalog reader for local videos folder
 app.get('/api/catalog', (req, res) => {
   const videosDir = path.join(__dirname, 'videos');
   
@@ -16,58 +18,34 @@ app.get('/api/catalog', (req, res) => {
   const catalog = [];
   const shows = fs.readdirSync(videosDir);
 
-  shows.forEach(showName => {
-    const showPath = path.join(videosDir, showName);
+  shows.forEach(show => {
+    const showPath = path.join(videosDir, show);
     if (fs.statSync(showPath).isDirectory()) {
-      const showData = { title: showName, seasons: [] };
+      const seasonsData = [];
       const seasons = fs.readdirSync(showPath);
 
-      seasons.forEach(seasonName => {
-        const seasonPath = path.join(showPath, seasonName);
+      seasons.forEach(season => {
+        const seasonPath = path.join(showPath, season);
         if (fs.statSync(seasonPath).isDirectory()) {
           const episodes = fs.readdirSync(seasonPath).filter(file => file.endsWith('.mp4'));
-          showData.seasons.push({ season: seasonName, episodes });
+          seasonsData.push({ season, episodes });
         }
       });
-      catalog.push(showData);
+
+      catalog.push({ title: show, seasons: seasonsData });
     }
   });
 
   res.json(catalog);
 });
 
-// Stream specific episode by video path parameter
+// Stream local video files
 app.get('/stream', (req, res) => {
-  const videoRelPath = req.query.file; // e.g. "Naruto/Season 1/Episode 01.mp4"
-  if (!videoRelPath) return res.status(400).send("Missing video path");
-
-  const videoPath = path.join(__dirname, 'videos', videoRelPath);
-  if (!fs.existsSync(videoPath)) return res.status(404).send("Episode not found");
-
-  const stat = fs.statSync(videoPath);
-  const fileSize = stat.size;
-  const range = req.headers.range;
-
-  if (range) {
-    const parts = range.replace(/bytes=/, "").split("-");
-    const start = parseInt(parts[0], 10);
-    const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
-    const chunksize = (end - start) + 1;
-
-    const file = fs.createReadStream(videoPath, { start, end });
-    res.writeHead(206, {
-      'Content-Range': `bytes ${start}-${end}/${fileSize}`,
-      'Accept-Ranges': 'bytes',
-      'Content-Length': chunksize,
-      'Content-Type': 'video/mp4',
-    });
-    file.pipe(res);
-  } else {
-    res.writeHead(200, { 'Content-Length': fileSize, 'Content-Type': 'video/mp4' });
-    fs.createReadStream(videoPath).pipe(res);
-  }
+  const fileRelPath = req.query.file;
+  if (!fileRelPath) return res.status(400).send('Missing file path');
+  
+  const absolutePath = path.join(__dirname, 'videos', fileRelPath);
+  res.sendFile(absolutePath);
 });
 
-app.listen(3000, () => {
-  console.log('Anime Hub running at http://localhost:3000');
-});
+app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
